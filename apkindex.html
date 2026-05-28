@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aplicación Interactiva de Cálculo Integral - ITVO</title>
+
+<script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.min.js"></script>
+
+<style>
+body{
+font-family:Arial,sans-serif;
+background:linear-gradient(135deg,#0f172a,#1e293b);
+color:white;
+margin:0;
+padding:20px;
+}
+.container{
+max-width:1200px;
+margin:auto;
+}
+.card{
+background:rgba(255,255,255,.08);
+padding:20px;
+margin:20px 0;
+border-radius:15px;
+backdrop-filter:blur(8px);
+}
+.form-group {
+display: inline-block;
+margin: 5px;
+}
+input,select,button{
+padding:10px;
+margin:5px;
+border-radius:8px;
+border:none;
+font-size: 14px;
+}
+button{
+cursor:pointer;
+font-weight:bold;
+background-color: #e2e8f0;
+color: #0f172a;
+transition: background 0.3s;
+}
+button:hover {
+background-color: #cbd5e1;
+}
+#graph{
+height:500px;
+background:white;
+border-radius:12px;
+}
+h1,h2,h3{
+text-align:center;
+}
+.result{
+font-size:1.1em;
+font-weight:bold;
+margin-top:10px;
+line-height:1.8;
+}
+label {
+display: block;
+font-size: 0.85em;
+margin-left: 5px;
+color: #cbd5e1;
+font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<div class="card">
+<h1>Aplicación Interactiva de Cálculo Integral</h1>
+<h3>Instituto Tecnológico del Valle de Oaxaca (ITVO)</h3>
+<p><b>Alumno:</b> Edgar Isaias Trujillo Aquino</p>
+<p><b>Carrera:</b> Ingeniería en Ciencia de Datos</p>
+</div>
+
+<div class="card">
+
+<h2>Selecciona el tema</h2>
+
+<select id="modo" onchange="actualizarInterfaz()">
+<option value="area">Área bajo la curva</option>
+<option value="entre">Área entre funciones</option>
+<option value="longitud">Longitud de curva</option>
+<option value="volumen">Volumen de revolución</option>
+<option value="impropia">Integral impropia</option>
+<option value="serie">Serie numérica y convergencia</option>
+<option value="razon">Criterio de la razón</option>
+<option value="raiz">Criterio de la raíz</option>
+<option value="integralserie">Criterio de la integral</option>
+<option value="potencias">Series de potencias</option>
+<option value="radio">Radio de convergencia</option>
+<option value="taylor">Serie de Taylor</option>
+<option value="integraltaylor">Cálculo de integrales usando Serie de Taylor</option>
+</select>
+
+<br><br>
+
+<div class="form-group" id="grupo-f1">
+<label id="label-f1">Función f(x)</label>
+<input id="f1" placeholder="ej: x^2">
+</div>
+
+<div class="form-group" id="grupo-f2">
+<label>Función g(x)</label>
+<input id="f2" placeholder="ej: x">
+</div>
+
+<div class="form-group" id="grupo-a">
+<label>Límite inferior (a)</label>
+<input id="a" type="number" placeholder="a">
+</div>
+
+<div class="form-group" id="grupo-b">
+<label>Límite superior (b)</label>
+<input id="b" type="number" placeholder="b">
+</div>
+
+<button onclick="calcular()" style="vertical-align: bottom; margin-bottom: 10px;">
+Calcular
+</button>
+
+<div class="result" id="resultado"></div>
+
+</div>
+
+<div class="card" id="graph-card">
+<h2>Gráfica Interactiva</h2>
+<div id="graph"></div>
+</div>
+
+</div>
+
+<script>
+
+function actualizarInterfaz() {
+let modo = document.getElementById("modo").value;
+
+let grupoF1 = document.getElementById("grupo-f1");
+let grupoF2 = document.getElementById("grupo-f2");
+let grupoA = document.getElementById("grupo-a");
+let grupoB = document.getElementById("grupo-b");
+let labelF1 = document.getElementById("label-f1");
+let inputF1 = document.getElementById("f1");
+
+// Estado por defecto (Funciones continuas)
+grupoF1.style.display = "inline-block";
+grupoF2.style.display = "inline-block";
+grupoA.style.display = "inline-block";
+grupoB.style.display = "inline-block";
+labelF1.innerText = "Función f(x)";
+inputF1.placeholder = "ej: x^2";
+
+if (modo === "area" || modo === "longitud" || modo === "volumen" || modo === "impropia") {
+grupoF2.style.display = "none";
+}
+else if (modo === "entre") {
+// Mostrar todo
+}
+else if (modo === "integralserie" || modo === "taylor") {
+grupoF2.style.display = "none";
+}
+else if (modo === "serie" || modo === "razon" || modo === "raiz" || modo === "radio") {
+labelF1.innerText = "Término general a_n";
+inputF1.placeholder = "ej: 1/n o 1/(2^n)";
+grupoF2.style.display = "none";
+grupoA.style.display = "none";
+grupoB.style.display = "none";
+}
+else if (modo === "potencias" || modo === "integraltaylor") {
+labelF1.innerText = "Término general a_n (con x y n)";
+inputF1.placeholder = "ej: (x^n)/factorial(n)";
+grupoF2.style.display = "none";
+grupoA.style.display = "none";
+grupoB.style.display = "none";
+}
+}
+
+// ================= GRÁFICAS ADAPTATIVAS (CONTINUAS VS DISCRETAS) =================
+
+function graficarContinuo(expr1, expr2, a, b) {
+if(isNaN(a) || isNaN(b)) { a = 0; b = 5; }
+let xs=[], y1=[], y2=[];
+let min = a - 2, max = b + 2;
+
+for(let x=min; x<=max; x+=0.05){
+xs.push(x);
+try { y1.push(math.evaluate(expr1, {x:x, n:x})); } catch { y1.push(null); }
+if(expr2){
+try { y2.push(math.evaluate(expr2, {x:x, n:x})); } catch { y2.push(null); }
+}
+}
+
+let data = [{ x:xs, y:y1, mode:'lines', name:'f(x)' }];
+if(expr2) { data.push({ x:xs, y:y2, mode:'lines', name:'g(x)' }); }
+
+Plotly.newPlot('graph', data, {
+title: 'Visualización de Funciones Continuas',
+xaxis: {title: 'x'}, yaxis: {title: 'y'}
+});
+}
+
+function graficarDiscreto(expr, x_fijo = null) {
+let ns = [], ys = [];
+for (let n = 1; n <= 20; n++) {
+ns.push(n);
+try {
+let v_x = (x_fijo !== null) ? x_fijo : n;
+ys.push(math.evaluate(expr, {n: n, x: v_x}));
+} catch {
+ys.push(null);
+}
+}
+
+let data = [{
+x: ns,
+y: ys,
+mode: 'markers+lines',
+type: 'scatter',
+marker: { size: 8, color: '#38bdf8' },
+line: { dash: 'dashdot', color: '#0284c7' },
+name: 'a_n'
+}];
+
+Plotly.newPlot('graph', data, {
+title: 'Comportamiento del término general a_n (n=1 a 20)',
+xaxis: { title: 'n (Términos)', tickmode: 'linear', dtick: 1 },
+yaxis: { title: 'Valor de a_n' }
+});
+}
+
+// ================= OPERACIONES MATEMÁTICAS =================
+
+function integrarNumerica(func,a,b,n=5000){
+let h=(b-a)/n;
+let suma=0;
+for(let i=0;i<n;i++){
+let x=a+i*h+h/2;
+suma+=func(x);
+}
+return suma*h;
+}
+
+function derivada(func,x){
+let h=0.0001;
+return (func(x+h)-func(x-h))/(2*h);
+}
+
+function evaluar(expr){
+return function(x){ return math.evaluate(expr,{x:x, n:x}); }
+}
+
+function factorial(n){
+let r=1; for(let i=1;i<=n;i++){ r*=i; } return r;
+}
+
+function calcular(){
+let modo=document.getElementById("modo").value;
+let expr1=document.getElementById("f1").value;
+let expr2=document.getElementById("f2").value;
+let a=parseFloat(document.getElementById("a").value);
+let b=parseFloat(document.getElementById("b").value);
+let f=evaluar(expr1);
+let resultado="";
+
+try{
+// ================= AREA =================
+if(modo==="area"){
+let area=integrarNumerica(f,a,b);
+resultado="Área bajo la curva = "+ area.toFixed(6);
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= ENTRE FUNCIONES =================
+if(modo==="entre"){
+let g=evaluar(expr2);
+let area=integrarNumerica(x=>Math.abs(f(x)-g(x)),a,b);
+resultado="Área entre funciones = "+ area.toFixed(6);
+graficarContinuo(expr1,expr2,a,b);
+}
+
+// ================= LONGITUD =================
+if(modo==="longitud"){
+let L=integrarNumerica(x=>Math.sqrt(1+Math.pow(derivada(f,x),2)),a,b);
+resultado="Longitud de curva = "+ L.toFixed(6);
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= VOLUMEN =================
+if(modo==="volumen"){
+let V=Math.PI*integrarNumerica(x=>Math.pow(f(x),2),a,b);
+resultado="Volumen de revolución = "+ V.toFixed(6);
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= IMPROPIA =================
+if(modo==="impropia"){
+let especie = (!isFinite(a)||!isFinite(b)) ? "Primera especie" : "Segunda especie";
+let eps=0.0001;
+let valor=integrarNumerica(f,a+eps,b-eps);
+let estado=Math.abs(valor)>1e8 ? "DIVERGE" : "CONVERGE";
+resultado="Integral impropia ("+ especie+ ")<br><br>Resultado aproximado = "+ valor.toFixed(6)+"<br><b>"+estado+"</b>";
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= SERIES =================
+if(modo==="serie"){
+let suma=0;
+for(let n=1;n<=1000;n++){ suma+=math.evaluate(expr1,{n:n, x:n}); }
+let estado=Math.abs(suma)>1e8 || isNaN(suma) ? "DIVERGE" : "CONVERGE";
+resultado="Serie numérica<br><br>Resultado aproximado = "+ (isNaN(suma) ? "Indefinido" : suma.toFixed(6))+"<br><b>"+estado+"</b>";
+graficarDiscreto(expr1);
+}
+
+// ================= RAZON =================
+if(modo==="razon"){
+let N=100;
+let an=math.evaluate(expr1,{n:N, x:N});
+let an1=math.evaluate(expr1,{n:N+1, x:N+1});
+let limite=Math.abs(an1/an);
+let estado = (limite<1) ? "CONVERGE" : (limite>1) ? "DIVERGE" : "INCONCLUSO";
+resultado="Criterio de la razón<br><br>Límite = "+ (isNaN(limite)? "Indefinido": limite.toFixed(6))+"<br><b>"+estado+"</b>";
+graficarDiscreto(expr1);
+}
+
+// ================= RAIZ =================
+if(modo==="raiz"){
+let N=100;
+let an=math.evaluate(expr1,{n:N, x:N});
+let limite=Math.pow(Math.abs(an),1/N);
+let estado = (limite<1) ? "CONVERGE" : (limite>1) ? "DIVERGE" : "INCONCLUSO";
+resultado="Criterio de la raíz<br><br>Límite = "+ (isNaN(limite)? "Indefinido": limite.toFixed(6))+"<br><b>"+estado+"</b>";
+graficarDiscreto(expr1);
+}
+
+// ================= CRITERIO INTEGRAL =================
+if(modo==="integralserie"){
+let valor=integrarNumerica(x=>math.evaluate(expr1,{x:x, n:x}),a,b);
+let estado=Math.abs(valor)>1e8 ? "DIVERGE" : "CONVERGE";
+resultado="Criterio de la integral<br><br>Integral aproximada = "+ valor.toFixed(6)+"<br><b>"+estado+"</b>";
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= POTENCIAS =================
+if(modo==="potencias"){
+let x_val=parseFloat(prompt("Ingresa valor de x"));
+let suma=0;
+for(let n=0;n<=20;n++){ suma+=math.evaluate(expr1,{n:n, x:x_val}); }
+resultado="Serie de potencias<br><br>Resultado aproximado = "+ suma.toFixed(6)+"<br>x = "+x_val;
+graficarDiscreto(expr1, x_val);
+}
+
+// ================= RADIO =================
+if(modo==="radio"){
+let N=50; 
+let an=math.evaluate(expr1,{n:N, x:N});
+let an1=math.evaluate(expr1,{n:N+1, x:N+1});
+let R=Math.abs(an/an1);
+let diametro=2*R;
+let intervalo="("+ (-R).toFixed(4)+ ","+ R.toFixed(4)+ ")";
+resultado="Radio de convergencia<br><br>Radio = "+ (isFinite(R) ? R.toFixed(6) : "Infinito (∞)")+"<br>Intervalo = "+ (isFinite(R) ? intervalo : "(-∞, ∞)");
+graficarDiscreto(expr1);
+}
+
+// ================= TAYLOR =================
+if(modo==="taylor"){
+let x_val=parseFloat(prompt("Ingresa valor de x para evaluar"));
+let suma=0; let de_actual = math.parse(expr1);
+suma += math.evaluate(expr1, {x: 0}) / factorial(0);
+for(let n=1; n<=6; n++){
+de_actual = math.derivative(de_actual, 'x');
+let valorDeriv = math.evaluate(de_actual.toString(), {x: 0});
+suma += (valorDeriv * Math.pow(x_val, n)) / factorial(n);
+}
+resultado="Serie de Taylor (Alrededor de x=0)<br><br>Resultado P(x) = "+ suma.toFixed(6);
+graficarContinuo(expr1,null,a,b);
+}
+
+// ================= INTEGRAL TAYLOR =================
+if(modo==="integraltaylor"){
+let x_val=parseFloat(prompt("Ingresa valor de x"));
+let suma=0;
+for(let n=0;n<=20;n++){ suma+=math.evaluate(expr1,{n:n, x:x_val})/(n+1); }
+resultado="Integral usando Serie de Taylor<br><br>Resultado aproximado = "+ suma.toFixed(6);
+graficarDiscreto(expr1, x_val);
+}
+
+document.getElementById("resultado").innerHTML=resultado;
+
+}catch(err){
+console.error(err);
+document.getElementById("resultado").innerHTML="Error en la función matemática o variables incorrectas.";
+}
+}
+
+// Inicialización
+actualizarInterfaz();
+graficarContinuo("x^2",null,0,5);
+</script>
+
+</body>
+</html>
